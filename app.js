@@ -134,3 +134,104 @@ document.addEventListener('click',e=>{
 });
 $('#q').oninput=menu;
 menu();bill();
+
+/* ---------- animations ---------- */
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+const anim=(el,frames,opts)=>calm.matches||!el?null:el.animate(frames,opts);
+let point={x:innerWidth/2,y:innerHeight/2},shownTotal=0;
+
+// Menu cards rise in one after another
+const baseMenu=menu;
+menu=function(){
+  baseMenu();
+  document.querySelectorAll('.item').forEach((c,i)=>{
+    anim(c,[{opacity:0,transform:'translateY(24px) scale(.95)'},{opacity:1,transform:'none'}],{duration:450,delay:i*55,easing:'cubic-bezier(.2,.8,.3,1.2)',fill:'backwards'});
+  });
+};
+
+// The grand total pulses when it changes
+const baseBill=bill;
+bill=function(){
+  baseBill();
+  const t=totals(cart).total;
+  if(t!==shownTotal){
+    anim([...document.querySelectorAll('#bill h3')].pop(),[{transform:'scale(1)'},{transform:'scale(1.12)',color:'#A85C43'},{transform:'scale(1)'}],{duration:450});
+    anim($('#bar'),[{transform:'translateY(0)'},{transform:'translateY(-8px)'},{transform:'translateY(0)'}],{duration:350});
+  }
+  shownTotal=t;
+};
+
+// The food flies to the order panel
+function fly(emoji,from){
+  if(calm.matches)return;
+  const box=(innerWidth<=760?$('#bar'):$('#bill h2')).getBoundingClientRect();
+  const el=document.createElement('span');
+  el.textContent=emoji;
+  el.style.cssText=`position:fixed;left:${from.x-18}px;top:${from.y-18}px;font-size:36px;z-index:50;pointer-events:none`;
+  document.body.append(el);
+  const dx=box.left+40-from.x,dy=box.top+box.height/2-from.y;
+  el.animate([{transform:'none'},{transform:`translate(${dx/2}px,${dy/2-90}px) scale(1.3) rotate(180deg)`},{transform:`translate(${dx}px,${dy}px) scale(.3) rotate(360deg)`,opacity:.3}],{duration:700,easing:'ease-in-out'}).onfinish=()=>el.remove();
+}
+const baseAdd=addItem;
+addItem=function(i,adds,note){
+  const from={...point},wait=dlg.open?220:0;
+  baseAdd(i,adds,note);
+  setTimeout(()=>fly(MENU[i][0],from),wait);
+};
+
+// Confetti when the order is confirmed
+const baseConfirm=confirmOrder;
+confirmOrder=function(){
+  baseConfirm();
+  if(calm.matches)return;
+  const colors=['#A85C43','#C9A46A','#F4A28C','#7FA98B'];
+  for(let i=0;i<60;i++){
+    const p=document.createElement('i');
+    p.style.cssText=`position:fixed;top:-12px;left:${Math.random()*100}vw;width:8px;height:12px;background:${colors[i%4]};pointer-events:none`;
+    dlg.append(p);
+    p.animate([{transform:'none',opacity:1},{transform:`translate(${Math.random()*120-60}px,105vh) rotate(${Math.random()*720}deg)`,opacity:.4}],{duration:1600+Math.random()*1400,delay:Math.random()*400,fill:'forwards'}).onfinish=()=>p.remove();
+  }
+};
+
+// Ripple on button press, and remember where the press happened
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const r=b.getBoundingClientRect();
+  point=e.clientX?{x:e.clientX,y:e.clientY}:{x:r.left+r.width/2,y:r.top+r.height/2};
+  anim(b,[{boxShadow:'0 0 0 0 #a85c4388'},{boxShadow:'0 0 0 12px #a85c4300'}],{duration:500});
+},true);
+
+$('#q').oninput=menu;
+menu();
+
+// Proceed to Payment: the window flips up, its rows slide in and a card swoops past
+const basePay=pay;
+pay=function(){
+  const opening=!dlg.open;
+  basePay();
+  if(!opening||calm.matches)return;
+  dlg.animate([{opacity:0,transform:'perspective(800px) translateY(60vh) rotateX(50deg) scale(.7)'},{opacity:1,transform:'none'}],{duration:600,easing:'cubic-bezier(.2,.9,.3,1.15)'});
+  dlg.querySelectorAll('.stack>*, #go').forEach((el,i)=>el.animate([{opacity:0,transform:'translateX(30px)'},{opacity:1,transform:'none'}],{duration:400,delay:250+i*90,fill:'backwards'}));
+  const card=document.createElement('span');
+  card.textContent='💳';
+  card.style.cssText='position:fixed;left:0;top:40%;font-size:72px;pointer-events:none;z-index:50';
+  dlg.append(card);
+  card.animate([{transform:'translateX(-100px) rotate(-30deg)',opacity:0},{transform:'translateX(45vw) rotate(0) scale(1.4)',opacity:1},{transform:'translateX(110vw) rotate(30deg)',opacity:0}],{duration:900,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>card.remove();
+};
+
+// Switching payment method: the chosen tab bounces and its fields flip in
+const openPay=pay;
+pay=function(){
+  const switching=dlg.open;
+  openPay();
+  if(!switching||calm.matches)return;
+  const panel=dlg.querySelector('.stack.fade');
+  panel.classList.remove('fade');
+  anim(dlg.querySelector('[data-m].on'),[{transform:'scale(.8)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],{duration:450});
+  [...panel.children].forEach((el,i)=>anim(el,[{opacity:0,transform:'perspective(600px) rotateY(-80deg) translateX(40px)'},{opacity:1,transform:'none'}],{duration:500,delay:i*120,easing:'cubic-bezier(.2,.8,.3,1.2)',fill:'backwards'}));
+  const icon=document.createElement('div');
+  icon.textContent={UPI:'📱',Card:'💳',Cash:'💵'}[method];
+  icon.style.cssText='text-align:center;font-size:44px';
+  panel.prepend(icon);
+  anim(icon,[{transform:'translateY(-20px) scale(0) rotate(-40deg)'},{transform:'none'}],{duration:500,easing:'cubic-bezier(.3,1.8,.5,1)'});
+};
